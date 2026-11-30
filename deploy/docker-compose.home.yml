@@ -1,0 +1,52 @@
+# Ronchi Connect on a home or office server that already runs other things
+# (for example a ZimaOS box whose ports 80 and 443 are in use).
+#
+# Differences from docker-compose.yml:
+#   - no Caddy: the server is published directly on port 8080 (plain HTTP, for
+#     use inside the local network or behind a reverse proxy / tunnel you add later)
+#   - the relay is the same coturn setup
+#
+# Usage, from this folder:
+#   cp .env.example .env    (fill it in; DOMAIN may be the public IP until a name exists)
+#   docker compose -p ronchi-connect -f docker-compose.home.yml up -d --build
+services:
+  server:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile
+    restart: unless-stopped
+    ports:
+      - "${HTTP_PORT:-8080}:8080"
+    environment:
+      ADMIN_USERNAME: ${ADMIN_USERNAME:-admin}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:?set ADMIN_PASSWORD in .env}
+      TURN_HOST: ${DOMAIN:?set DOMAIN in .env}
+      TURN_SECRET: ${TURN_SECRET:?set TURN_SECRET in .env}
+    volumes:
+      - ./data:/data
+      - ./downloads:/downloads
+
+  coturn:
+    image: coturn/coturn:4.6
+    restart: unless-stopped
+    # Host networking so the relay can use its UDP port range without Docker's NAT in the way.
+    network_mode: host
+    command:
+      - --no-cli
+      - --fingerprint
+      - --use-auth-secret
+      - --static-auth-secret=${TURN_SECRET}
+      - --realm=${DOMAIN}
+      - --listening-port=3478
+      - --min-port=49160
+      - --max-port=49200
+      - --external-ip=${PUBLIC_IP:?set PUBLIC_IP in .env}
+      - --no-multicast-peers
+      - --no-tlsv1
+      - --no-tlsv1_1
+      # Never relay into private networks: the relay must not become a way into this server's own network.
+      - --denied-peer-ip=10.0.0.0-10.255.255.255
+      - --denied-peer-ip=172.16.0.0-172.31.255.255
+      - --denied-peer-ip=192.168.0.0-192.168.255.255
+      - --denied-peer-ip=127.0.0.0-127.255.255.255
+      - --denied-peer-ip=169.254.0.0-169.254.255.255

@@ -7,7 +7,7 @@
 #   - the relay is the same coturn setup
 #
 # Usage, from this folder:
-#   cp .env.example .env    (fill it in; DOMAIN may be the public IP until a name exists)
+#   cp .env.example .env    (fill it in, including LAN_IP; DOMAIN may be the public IP until a name exists)
 #   docker compose -p ronchi-connect -f docker-compose.home.yml up -d --build
 services:
   server:
@@ -25,6 +25,11 @@ services:
     volumes:
       - ./data:/data
       - ./downloads:/downloads
+    logging: &logging
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
 
   coturn:
     image: coturn/coturn:4.6
@@ -38,6 +43,10 @@ services:
       - --static-auth-secret=${TURN_SECRET}
       - --realm=${DOMAIN}
       - --listening-port=3478
+      # Listen only on this server's own network address. Without this the relay tries
+      # every interface (Docker, VPN, ...) and floods its log with warnings.
+      - --listening-ip=${LAN_IP:?set LAN_IP in .env}
+      - --relay-ip=${LAN_IP}
       - --min-port=49160
       - --max-port=49200
       - --external-ip=${PUBLIC_IP:?set PUBLIC_IP in .env}
@@ -50,3 +59,6 @@ services:
       - --denied-peer-ip=192.168.0.0-192.168.255.255
       - --denied-peer-ip=127.0.0.0-127.255.255.255
       - --denied-peer-ip=169.254.0.0-169.254.255.255
+      # Tailscale / carrier-grade NAT range, in case this server is on a private VPN.
+      - --denied-peer-ip=100.64.0.0-100.127.255.255
+    logging: *logging

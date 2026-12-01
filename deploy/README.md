@@ -26,6 +26,8 @@ git clone <this repository> ronchi-connect
 cd ronchi-connect/deploy
 cp .env.example .env
 nano .env                 # set DOMAIN, PUBLIC_IP, ADMIN_PASSWORD, TURN_SECRET
+# Note: ADMIN_PASSWORD only creates the first administrator on first start. To change it later use
+#   docker compose exec server node server/src/cli.js set-password admin
 docker compose up -d --build
 ```
 
